@@ -15,7 +15,8 @@
 - [Subsequent Runs — Use an Existing Backup](#subsequent-runs--use-an-existing-backup)
 - [Backup & Output Structure](#backup--output-structure)
 - [Update Detection](#update-detection)
-- [Configuration](#configuration)
+- [Choosing the Squads](#choosing-the-squads)
+- [Directly on the PS4](#directly-on-the-ps4)
 
 ---
 
@@ -91,7 +92,7 @@ Use this flow once you already have a backup — no need to re-export from your 
 1. The script lists all backups found in `backup/`
 2. Select the one you want to update
 3. The latest EA data is downloaded and compared to the last applied version
-4. **If no update is available:** prints `No updates available.` — nothing is written
+4. **If no update is available:** prints `These squads are already installed.` — nothing is written
 5. **If an update is available:** the backup `DATA` is patched and saved to `output/`
 6. You are asked whether to write the result back to a USB drive — insert the USB, press Enter, and select the Apollo save folder on the USB
 
@@ -139,23 +140,33 @@ After a successful patch, `.last_db_hash` is updated in both flows.
 
 ---
 
-## Configuration
+## Choosing the Squads
 
-At the top of `main.py`:
+The game (FC 26 or FC 27) is recognised from the save. The script then asks which squads to install:
+the latest, or an older release for a game that is not fully updated. The game version shown next to a
+release is the one that was current when the squads came out, not a guaranteed requirement.
 
-```python
-# Only download squad data for these platforms
-ALLOWED_PLATFORMS = {"ps4"}
+The list lives in `web/public/squads.json`. `archive.py` updates it, run daily by the
+`Archive squads` GitHub workflow. To add an older release whose path you know:
+
+```bash
+python archive.py fc26 fc/fclive/genxtitle/roster/ps4/squads_20260218_464_1_1203127416.bin
 ```
 
-To download for additional platforms, add their key to the set:
+---
 
-| Key | Platform |
-|-----|----------|
-| `pc64` | PC (Windows 64-bit) |
-| `nx` | Nintendo Switch |
-| `nx2` | Nintendo Switch 2 |
-| `ps4` | PlayStation 4 |
-| `ps5` | PlayStation 5 |
-| `xbsx` | Xbox Series X/S |
-| `xone` | Xbox One |
+## Directly on the PS4
+
+```bash
+python ps4.py                  # find the PS4 on the local network
+python ps4.py 192.168.1.50     # use a specific PS4
+```
+
+1. On the PS4, enable GoldHEN's FTP server and start [Cecie](https://github.com/Team-Alua/cecie.nim)
+2. Close the game
+3. Run the script, then pick the save and the squads
+
+Saves are encrypted, and only the PS4 can open them: that is what Cecie is for. The original save is
+first copied to `backup/ps4/`. The new one is checked before replacing it, and the original is put back
+if the copy fails. To restore a backup by hand, copy the `sdimg_*` and `.bin` files back over FTP to
+`/user/home/<userId>/savedata/<titleId>/`.

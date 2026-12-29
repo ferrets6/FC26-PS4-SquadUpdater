@@ -1,5 +1,5 @@
 import { decompress } from "./refpack";
-import { patch }      from "./patcher";
+import { dbSchema, patch } from "./patcher";
 import "./style.css";
 
 // ─── DOM refs ────────────────────────────────────────────────────────────────
@@ -8,12 +8,68 @@ const dropZone     = document.getElementById("drop-zone")     as HTMLDivElement;
 const dropDefault  = document.getElementById("drop-default")  as HTMLDivElement;
 const dropLoaded   = document.getElementById("drop-loaded")   as HTMLDivElement;
 const dropFilename = document.getElementById("drop-filename") as HTMLParagraphElement;
+const gameSelect   = document.getElementById("game")          as HTMLSelectElement;
+const squadsSelect = document.getElementById("squads")        as HTMLSelectElement;
 const statusEl     = document.getElementById("status")        as HTMLDivElement;
 const downloadBtn  = document.getElementById("download-btn")  as HTMLButtonElement;
 
 // ─── State ───────────────────────────────────────────────────────────────────
 
+interface Game {
+  name: string;
+  /** PS4 game versions, newest first. */
+  patches: { version: string; date: string }[];
+  /** Archived squad releases, newest first. */
+  squads: { date: string; loc: string; schema: string }[];
+}
+
 let patchedBlob: Blob | null = null;
+let currentFile: File | null = null;
+let lastRun = 0;
+
+// ─── Game and squads selection ───────────────────────────────────────────────
+
+/** Filled by archive.py every day. Without it, only the latest squads are offered. */
+let games: Record<string, Game> = {};
+
+const gamesLoaded = fetch("/squads.json")
+  .then(async (res) => {
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    games = await res.json() as Record<string, Game>;
+    showSquads();
+  })
+  .catch((err) => console.error("Could not load the squads archive:", err));
+
+/** List the squads of the selected game. */
+function showSquads(): void {
+  const game = games[gameSelect.value];
+  squadsSelect.replaceChildren(new Option("Latest available", ""));
+  for (const { date, loc } of game?.squads ?? []) {
+    const version = game.patches.find(p => p.date <= date)?.version;
+    squadsSelect.add(new Option(version ? `${date} (game version ${version})` : date, loc));
+  }
+}
+
+gameSelect.addEventListener("change", () => {
+  showSquads();
+  if (currentFile) void run(currentFile);
+});
+
+squadsSelect.addEventListener("change", () => {
+  if (currentFile) void run(currentFile);
+});
+
+/** Switch to the game the save belongs to, when it is recognised. */
+function selectGameOf(userData: Uint8Array): void {
+  const pos = findT3db(userData);
+  if (pos < 0) return;
+  const schema = dbSchema(userData.subarray(pos));
+  const id = Object.keys(games).find(g => games[g].squads.some(s => s.schema === schema));
+  if (id && id !== gameSelect.value) {
+    gameSelect.value = id;
+    showSquads();
+  }
+}
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -70,7 +126,7 @@ dropZone.addEventListener("drop", (e) => {
   e.preventDefault();
   dropZone.classList.remove("is-dragging");
   const file = e.dataTransfer?.files[0];
-  if (file) void run(file);
+  if (file) void open(file);
 });
 
 // Click-to-browse
@@ -83,7 +139,7 @@ function openFilePicker() {
   const input    = document.createElement("input");
   input.type     = "file";
   input.onchange = () => {
-    if (input.files?.[0]) void run(input.files[0]);
+    if (input.files?.[0]) void open(input.files[0]);
   };
   input.click();
 }
@@ -109,7 +165,17 @@ downloadBtn.addEventListener("click", () => {
 
 // ─── Main pipeline ───────────────────────────────────────────────────────────
 
+/** Load a new save, selecting its game automatically. */
+async function open(file: File): Promise<void> {
+  currentFile = file;
+  await gamesLoaded;
+  selectGameOf(new Uint8Array(await file.arrayBuffer()));
+  await run(file);
+}
+
 async function run(file: File): Promise<void> {
+  // Changing the selection restarts the work: only the last run may show its result
+  const thisRun = ++lastRun;
   // Reset state
   patchedBlob = null;
   setDownloadReady(false, "Processing…");
@@ -120,9 +186,12 @@ async function run(file: File): Promise<void> {
     // 1. Read the user's DATA file
     const userData = new Uint8Array(await file.arrayBuffer());
 
+    const query = new URLSearchParams({ game: gameSelect.value });
+    if (squadsSelect.value) query.set("loc", squadsSelect.value);
+
     // 2. Fetch the compressed squad .bin from the EA CDN (via the Netlify proxy)
     setStatus("loading", "Downloading squad update from EA servers…");
-    const proxyRes = await fetch("/api/squad-proxy");
+    const proxyRes = await fetch(`/api/squad-proxy?${query}`);
     if (!proxyRes.ok) {
       let msg = `Proxy error ${proxyRes.status}`;
       try {
@@ -132,6 +201,7 @@ async function run(file: File): Promise<void> {
       throw new Error(msg);
     }
     const binBytes = new Uint8Array(await proxyRes.arrayBuffer());
+    if (thisRun !== lastRun) return;
 
     // 3. Decompress (EA RefPack)
     setStatus("loading", "Decompressing…");
@@ -146,9 +216,10 @@ async function run(file: File): Promise<void> {
         sha256hex(dbContent),
         sha256hex(userData.slice(t3dbPos, t3dbPos + dbContent.length)),
       ]);
+      if (thisRun !== lastRun) return;
       if (newHash === curHash) {
-        setDownloadReady(false, "Squads are already up to date — no new patch available");
-        setStatus("warning", "Squads are already up to date — no patch needed.");
+        setDownloadReady(false, "These squads are already in your save");
+        setStatus("warning", "These squads are already in your save — no patch needed.");
         return;
       }
     }
@@ -163,6 +234,7 @@ async function run(file: File): Promise<void> {
     setStatus("success", "Done! Your updated DATA file is ready to download.");
 
   } catch (err) {
+    if (thisRun !== lastRun) return;
     const msg = err instanceof Error ? err.message : String(err);
     setDownloadReady(false, `Error: ${msg}`);
     setStatus("error", msg);

@@ -1,6 +1,6 @@
-# FC26 PS4 Squad Updater — Wiki
+# EA FC PS4 Squad Updater — Wiki
 
-Update your EA FC 26 PS4 squads with the latest EA data, without relaunching the game.
+Update your EA FC 26 or FC 27 PS4 squads with the latest EA data, without relaunching the game.
 
 ---
 

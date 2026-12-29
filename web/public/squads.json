@@ -1,0 +1,52 @@
+{
+  "fc27": {
+    "name": "FC 27",
+    "contentUrl": "https://eafc27.content.easports.com/fc/fltOnlineAssets/27A3C9F1-6B2E-4D7A-8C1F-2E9B5A4D6C7E/2027/",
+    "titleId": "CUSA57220",
+    "patches": [
+      {
+        "version": "1.12",
+        "date": "2026-12-09"
+      }
+    ],
+    "squads": [
+      {
+        "date": "2026-12-15",
+        "number": 598,
+        "loc": "fc/fclive/genxtitle/roster/ps4/squads_20261215_598_1_113284575.bin",
+        "schema": "aca0a4000000000051000000"
+      },
+      {
+        "date": "2026-11-03",
+        "number": 590,
+        "loc": "fc/fclive/genxtitle/roster/ps4/squads_20261103_590_1_1678241278.bin",
+        "schema": "aca0a4000000000051000000"
+      }
+    ]
+  },
+  "fc26": {
+    "name": "FC 26",
+    "contentUrl": "https://eafc26.content.easports.com/fc/fltOnlineAssets/26E4D4D6-8DBB-4A9A-BD99-9C47D3AA341D/2026/",
+    "titleId": "CUSA52342",
+    "patches": [
+      {
+        "version": "1.31",
+        "date": "2026-08-04"
+      }
+    ],
+    "squads": [
+      {
+        "date": "2026-07-23",
+        "number": 502,
+        "loc": "fc/fclive/genxtitle/roster/ps4/squads_20260723_502_1_921724605.bin",
+        "schema": "142f9e000000000053000000"
+      },
+      {
+        "date": "2026-02-18",
+        "number": 464,
+        "loc": "fc/fclive/genxtitle/roster/ps4/squads_20260218_464_1_1203127416.bin",
+        "schema": "142f9e000000000053000000"
+      }
+    ]
+  }
+}

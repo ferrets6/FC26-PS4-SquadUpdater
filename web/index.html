@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>FC26 PS4 Squad Updater</title>
+    <title>EA FC PS4 Squad Updater</title>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚽</text></svg>" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
@@ -12,14 +12,27 @@
 
       <header class="header">
         <div class="header-badge">PS4 only</div>
-        <h1 class="header-title">FC26 Squad Updater</h1>
+        <h1 class="header-title">EA FC Squad Updater</h1>
         <p class="header-subtitle">
-          Drop your Squads <code>DATA</code> file to patch it with the latest
+          Drop your FC 26 or FC 27 Squads <code>DATA</code> file to patch it with
           EA squad data — entirely in your browser.
         </p>
       </header>
 
       <main class="card">
+        <!-- Game and squads selection (squads are filled by main.ts) -->
+        <div class="options">
+          <label>Game
+            <select id="game">
+              <option value="fc27">FC 27</option>
+              <option value="fc26">FC 26</option>
+            </select>
+          </label>
+          <label>Squads
+            <select id="squads"><option value="">Latest available</option></select>
+          </label>
+        </div>
+
         <!-- Drop zone -->
         <div id="drop-zone" class="drop-zone" role="button" tabindex="0"
              aria-label="Drop DATA file here or click to browse">

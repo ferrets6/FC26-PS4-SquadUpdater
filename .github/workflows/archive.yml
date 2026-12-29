@@ -1,0 +1,21 @@
+name: Archive squads
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 archive.py
+      - name: Commit new versions
+        if: always()
+        run: |
+          git diff --quiet web/public/squads.json && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: archive new squads" web/public/squads.json
+          git push

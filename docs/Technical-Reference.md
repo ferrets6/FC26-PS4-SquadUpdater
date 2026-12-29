@@ -77,7 +77,7 @@ Output: patched DATA file
 
 EA distributes squad updates through a content delivery network.
 
-**Manifest URL:**
+**Manifest URL** (FC 26; every game has its own, listed in `web/public/squads.json`):
 ```
 https://eafc26.content.easports.com/fc/fltOnlineAssets/
   26E4D4D6-8DBB-4A9A-BD99-9C47D3AA341D/2026/
@@ -98,6 +98,8 @@ https://eafc26.content.easports.com/fc/fltOnlineAssets/
 ```
 
 The downloaded file is RefPack-compressed. After decompression, it starts with the T3DB marker followed by the raw squad database.
+
+The manifest only lists the latest squads, but older files stay online: `archive.py` records their paths.
 
 **Python:** `download_squad_data()` in `main.py`
 **TypeScript (proxy):** `netlify/edge-functions/squad-proxy.ts`

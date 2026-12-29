@@ -37,6 +37,14 @@ function indexOf(haystack: Uint8Array, needle: Uint8Array, from = 0): number {
   return -1;
 }
 
+/**
+ * Fingerprint of a squad DB's structure: its fixed size and table count.
+ * It differs between games, so it tells which squads fit a save.
+ */
+export function dbSchema(db: Uint8Array): string {
+  return Array.from(db.subarray(8, 20), b => b.toString(16).padStart(2, "0")).join("");
+}
+
 export interface PatchResult {
   /** The fully patched DATA bytes, ready to be written back to the PS4 save. */
   data: Uint8Array<ArrayBuffer>;
@@ -68,6 +76,11 @@ export function patch(userData: Uint8Array, dbContent: Uint8Array): PatchResult 
       "T3DB marker not found in the DATA file after offset 1000. " +
       "Make sure you uploaded a PS4 Squads DATA file, not a different save."
     );
+  }
+
+  // Squads of another game (or of an incompatible version) would break the save
+  if (dbSchema(userData.subarray(t3dbPos)) !== dbSchema(dbContent)) {
+    throw new Error("These squads do not match this save. Check the selected game.");
   }
 
   // Extract the PS4 save header (everything before the database)

@@ -262,3 +262,30 @@ code {
   font-size: .74rem;
   color: var(--text-muted);
 }
+
+/* ─── Game and squads selection ─────────────────────────────────────────── */
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
+  margin-bottom: 1rem;
+}
+.options label {
+  flex: 1 1 10rem;
+  text-align: left;
+  font-size: .8rem;
+  color: var(--text-dim);
+}
+.options select {
+  display: block;
+  width: 100%;
+  margin-top: .3rem;
+  padding: .55rem .6rem;
+  font: inherit;
+  font-size: .9rem;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-dim);
+  border-radius: 8px;
+}
+.options select:focus-visible { outline: 2px solid var(--accent); }

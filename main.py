@@ -5,6 +5,7 @@ import ctypes
 import string
 import shutil
 import hashlib
+import json
 import urllib.request
 import xml.etree.ElementTree as ET
 import ssl
@@ -12,13 +13,10 @@ from glob import glob
 
 ssl._create_default_https_context = ssl._create_unverified_context
 
-# ─────────────────────────────── EA Content URL ───────────────────────────────
-# CONTENT_URL = "https://fifa21.content.easports.com/fifa/fltOnlineAssets/21D4F1AC-91A3-458D-A64E-895AA6D871D1/2021/"
-# CONTENT_URL = "https://fifa22.content.easports.com/fifa/fltOnlineAssets/22747632-e3df-4904-b3f6-bb0035736505/2022/"
-# CONTENT_URL = "https://fifa23.content.easports.com/fifa/fltOnlineAssets/23DF3AC5-9539-438B-8414-146FAFDE3FF2/2023/"
-# CONTENT_URL = "https://eafc24.content.easports.com/fc/fltOnlineAssets/24B23FDE-7835-41C2-87A2-F453DFDB2E82/2024/"
-# CONTENT_URL = "https://eafc25.content.easports.com/fc/fltOnlineAssets/25E4CDAE-799B-45BE-B257-667FDCDE8044/2025/"
-CONTENT_URL      = "https://eafc26.content.easports.com/fc/fltOnlineAssets/26E4D4D6-8DBB-4A9A-BD99-9C47D3AA341D/2026/"
+# ─────────────────────────────── Games & Squads ───────────────────────────────
+# Games, EA content URLs and archived squad releases, kept up to date by archive.py
+SQUADS_JSON      = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web", "public", "squads.json")
+SQUADS_JSON_URL  = "https://raw.githubusercontent.com/ferrets6/FC26-PS4-SquadUpdater/main/web/public/squads.json"
 ROSTERUPDATE_XML = "rosterupdate.xml"
 
 # ──────────────────────────── Binary Signatures ───────────────────────────────
@@ -32,17 +30,6 @@ DOWNLOADED_DIR = "downloaded"   # EA squad data, always refreshed
 BACKUP_DIR     = "backup"       # PS4 save backups (persistent across runs)
 OUTPUT_DIR     = "output"       # Patched files, ready to copy back to PS4
 INPUT_DIR      = "input"        # Local drop folder for saves when no USB is used
-
-# ──────────────────────────── Platform Config ─────────────────────────────────
-# All platforms served by EA's content server:
-#   pc64  — PC (Windows 64-bit)
-#   nx    — Nintendo Switch
-#   nx2   — Nintendo Switch 2
-#   ps4   — PlayStation 4
-#   ps5   — PlayStation 5
-#   xbsx  — Xbox Series X/S
-#   xone  — Xbox One
-ALLOWED_PLATFORMS = {"ps4"}
 
 # Apollo save path (relative to USB drive root) and folder pattern
 APOLLO_PATH        = os.path.join("PS4", "APOLLO")
@@ -69,18 +56,59 @@ SAVE_NAME_MAX_LEN = 26
 def download(fpath, url):
     """Download a file from url and write it to fpath."""
     print(f"  Downloading: {url}")
+    data = fetch(url)
     with open(fpath, "wb") as f:
-        try:
-            response = urllib.request.urlopen(url)
-            f.write(response.read())
-        except Exception as e:
-            print(f"  ERROR downloading: {e}")
+        f.write(data)
 
 
-def process_rosterupdate():
+def fetch(url):
+    """Return the content of url. Raises OSError on network or HTTP errors."""
+    with urllib.request.urlopen(url, timeout=60) as response:
+        return response.read()
+
+
+def load_games():
+    """Load the games and their archived squads: the published list, or the local copy."""
+    try:
+        return json.loads(fetch(SQUADS_JSON_URL))
+    except (OSError, ValueError):
+        with open(SQUADS_JSON, encoding="utf-8") as f:
+            return json.load(f)
+
+
+def db_schema(db):
+    """Fingerprint of a squad DB's structure: its fixed size and table count.
+    It differs between games, so it tells which squads fit a save."""
+    return db[8:20].hex()
+
+
+def detect_game(data, games):
+    """Return the game a DATA file belongs to, or None if its DB matches no known squads."""
+    pos = data.find(T3DB, 1000)
+    if pos < 0:
+        return None
+    schema = db_schema(data[pos:pos + 20])
+    return next((g for g in games.values()
+                 if any(s["schema"] == schema for s in g["squads"])), None)
+
+
+def game_version_at(game, date):
+    """PS4 game version current on an ISO date, or None if it predates the archive."""
+    return next((p["version"] for p in game["patches"] if p["date"] <= date), None)
+
+
+def latest_squad_loc(game):
+    """CDN path of the latest PS4 squads, from EA's live manifest."""
+    for platform in process_rosterupdate(game["contentUrl"])["platforms"]:
+        if platform["name"] == "ps4":
+            return platform["tags"]["dbMajorLoc"]
+    raise ValueError("PS4 squads not found in EA's manifest")
+
+
+def process_rosterupdate(content_url):
     """Fetch and parse the EA roster update manifest.
     Returns a dict with a 'platforms' list, each entry containing 'name' and 'tags'."""
-    roster_url = f"{CONTENT_URL}fc/fclive/genxtitle/rosterupdate.xml"
+    roster_url = f"{content_url}fc/fclive/genxtitle/rosterupdate.xml"
     download(ROSTERUPDATE_XML, roster_url)
 
     result     = {"platforms": []}
@@ -411,61 +439,25 @@ def backup_manual(data_file_path, container_name):
 #  SQUAD DOWNLOAD
 # ═══════════════════════════════════════════════════════════════════════════════
 
-def download_squad_data():
-    """Download fresh squad data from EA servers into DOWNLOADED_DIR (always from scratch).
-    Returns the path to the PS4 Squads file, or None if PS4 data was not found."""
+def download_squad_data(game, loc=None):
+    """Download PS4 squads into DOWNLOADED_DIR (always from scratch).
+    loc is the CDN path of an archived release; None means the latest one.
+    Returns the path to the Squads file."""
 
     # Always start fresh — no cache
     if os.path.isdir(DOWNLOADED_DIR):
         shutil.rmtree(DOWNLOADED_DIR)
     os.makedirs(DOWNLOADED_DIR)
 
-    print("\nFetching roster update manifest...")
-    roster   = process_rosterupdate()
-    ps4_path = None
+    loc       = loc or latest_squad_loc(game)
+    bin_fname = os.path.basename(loc)
+    bin_path  = os.path.join(DOWNLOADED_DIR, bin_fname)
+    download(bin_path, f"{game['contentUrl']}{loc}")
 
-    for platform in roster.get("platforms", []):
-        if platform["name"] not in ALLOWED_PLATFORMS:
-            continue
-
-        tags          = platform["tags"]
-        platform_path = os.path.join(DOWNLOADED_DIR, platform["name"])
-        os.makedirs(platform_path, exist_ok=True)
-        print(f"\n[{platform['name'].upper()}]")
-
-        # ── Squads ──────────────────────────────────────────────────────────
-        ver      = tags["dbMajor"]
-        ver_path = os.path.join(platform_path, "squads", ver)
-        os.makedirs(ver_path, exist_ok=True)
-
-        loc       = tags["dbMajorLoc"]
-        bin_fname = os.path.basename(loc)
-        bin_path  = os.path.join(ver_path, bin_fname)
-        download(bin_path, f"{CONTENT_URL}{loc}")
-
-        fdate           = bin_fname.split("_")[1]
-        squads_filename = f"Squads{fdate}000000"
-        buf, _          = unpack(bin_path)
-        save_squads(buf, ver_path, squads_filename)
-
-        if platform["name"] == "ps4":
-            ps4_path = os.path.join(ver_path, squads_filename)
-
-        # ── FUT ─────────────────────────────────────────────────────────────
-        ver      = tags["dbFUTVer"]
-        ver_path = os.path.join(platform_path, "FUT", ver)
-        os.makedirs(ver_path, exist_ok=True)
-
-        loc       = tags["dbFUTLoc"]
-        bin_fname = os.path.basename(loc)
-        bin_path  = os.path.join(ver_path, bin_fname)
-        download(bin_path, f"{CONTENT_URL}{loc}")
-
-        fdate = bin_fname.split("_")[1]
-        buf, _ = unpack(bin_path)
-        save_squads(buf, ver_path, f"FutSquads{fdate}000000")
-
-    return ps4_path
+    filename = f"Squads{bin_fname.split('_')[1]}000000"
+    buf, _   = unpack(bin_path)
+    save_squads(buf, DOWNLOADED_DIR, filename)
+    return os.path.join(DOWNLOADED_DIR, filename)
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -499,11 +491,16 @@ def patch_squads(squads_path, data_path):
     with open(data_path, "rb") as f:
         data = f.read()
 
-    t3db_pos = data.find(T3DB)
-    if t3db_pos < 1000:
-        print(f"  ERROR: T3DB not found after byte 1000 (found at {t3db_pos})")
+    t3db_pos = data.find(T3DB, 1000)
+    if t3db_pos < 0:
+        print(f"  ERROR: T3DB not found after byte 1000")
         return None
     print(f"  T3DB in DATA at byte {t3db_pos} (0x{t3db_pos:X})")
+
+    # Squads of another game (or of an incompatible version) would break the save
+    if db_schema(data[t3db_pos:]) != db_schema(db_content):
+        print("  ERROR: these squads do not match the structure of this save")
+        return None
 
     # ── 3. Build cleaned header ──────────────────────────────────────────────
     new_header = bytearray(data[:t3db_pos])
@@ -574,6 +571,28 @@ def create_output(backup_container, patched_data, is_complete):
 # ═══════════════════════════════════════════════════════════════════════════════
 #  INTERACTIVE PROMPTS
 # ═══════════════════════════════════════════════════════════════════════════════
+
+def prompt_choice(title, options):
+    """Print numbered options and return the chosen index. Enter picks the first."""
+    print(f"\n{title}")
+    for i, option in enumerate(options, 1):
+        print(f"  {i}. {option}")
+    while True:
+        raw = input("Choice [1]: ").strip() or "1"
+        if raw.isdigit() and 1 <= int(raw) <= len(options):
+            return int(raw) - 1
+        print("  Invalid selection, try again.")
+
+
+def prompt_squads(game):
+    """Ask which squads to install. Returns a CDN path, or None for the latest."""
+    options = ["Latest available"]
+    for s in game["squads"]:
+        version = game_version_at(game, s["date"])
+        options.append(s["date"] + (f"  (game version {version})" if version else ""))
+    choice = prompt_choice(f"Which {game['name']} squads?", options)
+    return game["squads"][choice - 1]["loc"] if choice else None
+
 
 def prompt_drive_selection():
     """List all drives and ask the user to pick one (or skip for manual mode).
@@ -871,7 +890,7 @@ def write_back_to_usb(usb_folder_path, patched_data):
 
 
 def main():
-    print("=== FC26 PS4 Squad Updater ===")
+    print("=== EA FC PS4 Squad Updater ===")
 
     # ── Step 1: acquire backup ─────────────────────────────────────────────────
     backup_container, use_saved_hash, usb_folder = acquire_backup()
@@ -883,11 +902,21 @@ def main():
         print(f"ERROR: DATA file not found in backup: {data_path}")
         sys.exit(1)
 
-    # ── Step 2: download fresh EA squad data ──────────────────────────────────
+    # ── Step 2: pick and download the squads ──────────────────────────────────
+    games = load_games()
+    with open(data_path, "rb") as f:
+        game = detect_game(f.read(), games)
+    if game is None:
+        print(f"ERROR: this save does not belong to {' or '.join(g['name'] for g in games.values())}.")
+        sys.exit(1)
+    print(f"\nGame: {game['name']}")
+    loc = prompt_squads(game)
+
     print("\nDownloading squad data from EA servers...")
-    squads_path = download_squad_data()
-    if squads_path is None:
-        print("ERROR: PS4 squad file could not be retrieved.")
+    try:
+        squads_path = download_squad_data(game, loc)
+    except (OSError, ValueError) as e:
+        print(f"ERROR: PS4 squad file could not be retrieved: {e}")
         sys.exit(1)
 
     # ── Step 3: determine reference hash for the update check ─────────────────
@@ -903,7 +932,7 @@ def main():
         if saved_hash is None:
             with open(data_path, "rb") as f:
                 backup_data = f.read()
-            t3db_pos = backup_data.find(T3DB)
+            t3db_pos = backup_data.find(T3DB, 1000)
             if t3db_pos >= 1000:
                 saved_hash = hashlib.sha256(backup_data[t3db_pos:]).hexdigest()
     else:
@@ -911,11 +940,11 @@ def main():
         # DATA file's current DB content (reflects the real state of the PS4 save).
         with open(data_path, "rb") as f:
             backup_data = f.read()
-        t3db_pos = backup_data.find(T3DB)
+        t3db_pos = backup_data.find(T3DB, 1000)
         saved_hash = hashlib.sha256(backup_data[t3db_pos:]).hexdigest() if t3db_pos >= 1000 else None
 
     if saved_hash == new_db_hash:
-        print("\nNo updates available.")
+        print("\nThese squads are already installed.")
         return
 
     # ── Step 4: patch ─────────────────────────────────────────────────────────

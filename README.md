@@ -1,6 +1,6 @@
-# FC26 PS4 Squad Updater
+# EA FC PS4 Squad Updater
 
-Update your EA FC 26 PS4 squads with the latest EA data — no need to relaunch the game.
+Update your EA FC 26 or FC 27 PS4 squads with the latest EA data — no need to relaunch the game.
 
 **Two ways to use it:**
 
@@ -17,7 +17,7 @@ Update your EA FC 26 PS4 squads with the latest EA data — no need to relaunch 
 
 **[fc26-ps4-squadupdater.netlify.app](https://fc26-ps4-squadupdater.netlify.app/)**
 
-Drop your `DATA` file, download the patched version.
+Drop your `DATA` file, pick the squads (latest or an older release), download the patched version.
 All processing happens in your browser — your file is never uploaded anywhere.
 
 → **[docs/Web-Version.md](docs/Web-Version.md)**
@@ -36,6 +36,19 @@ plug in your USB, run the script. Done.
 Requires Python 3.8+ and Windows.
 
 → **[docs/Python-CLI.md](docs/Python-CLI.md)**
+
+---
+
+## Directly on the PS4 (experimental)
+
+```bash
+python ps4.py
+```
+
+Finds your PS4 on the network, backs up the save, patches it and puts it back over FTP — no USB.
+Works on any OS; needs GoldHEN's FTP server and [Cecie](https://github.com/Team-Alua/cecie.nim) running on the PS4.
+
+→ **[docs/Python-CLI.md](docs/Python-CLI.md#directly-on-the-ps4)**
 
 ---
 

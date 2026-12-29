@@ -1,4 +1,4 @@
-## FC26 PS4 Squad Updater
+## EA FC PS4 Squad Updater
 
 **[Home](Home)**
 
