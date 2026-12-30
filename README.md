@@ -2,7 +2,10 @@
 
 Update your EA FC 26 or FC 27 PS4 squads with the latest EA data — no need to relaunch the game.
 
-**Two ways to use it:**
+**The easiest ways:** the [PS4 app](#ps4-app), which needs no computer, or the [Windows app](#windows-app-experimental).
+Both need a jailbroken PS4 with GoldHEN.
+
+**Without installing on the PS4 directly:**
 
 |  | Web Version | Python CLI |
 |--|-------------|------------|
@@ -10,6 +13,22 @@ Update your EA FC 26 or FC 27 PS4 squads with the latest EA data — no need to 
 | Works on any OS | ✅ | Windows only |
 | Internet required | ✅ | ✅ |
 | Your file stays local | ✅ (browser only) | ✅ |
+
+---
+
+## PS4 app
+
+Choose the game and the squads with the controller, on the PS4 itself.
+
+1. [Download `FCSquadUpdater.pkg`](https://github.com/ferrets6/FC26-PS4-SquadUpdater/releases/latest/download/FCSquadUpdater.pkg) and put it on a USB stick, or in `/data/pkg` over FTP.
+2. Install it from GoldHEN's Package Installer.
+3. Turn on the BinLoader server in GoldHEN's settings and open **FC Squad Updater**. Keep the game closed.
+
+When there is a new version the app offers to update itself. To install one by hand, delete the old app
+first: the Package Installer refuses it otherwise. The squads are in the saves of the games and the backups
+in `/data/fcsquads/backup`, so nothing is lost.
+
+→ **[ps4-app/README.md](ps4-app/README.md)**
 
 ---
 
@@ -87,4 +106,5 @@ Full details also available on the [**Wiki**](https://github.com/ferrets6/FC26-P
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE). `payload/ps4cecie.elf` and the engine of the PS4 app (`ps4-app/engine`) include
+code of cecie-payload and are under the GPL-3.0; the fonts in `ps4-app/app/fonts` are under the OFL.

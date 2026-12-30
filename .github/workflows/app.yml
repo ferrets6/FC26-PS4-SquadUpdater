@@ -1,11 +1,12 @@
-name: Build Windows app
+name: Build the apps
 on:
   push:
     tags: ["v*"]
+  pull_request:
 permissions:
-  contents: write
+  contents: read
 jobs:
-  build:
+  windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -15,6 +16,60 @@ jobs:
       - run: python test_ps4.py
       - run: pip install pyinstaller==6.22.3 pywebview==6.2.1
       - run: pyinstaller --onefile --windowed --name FCSquadUpdater --add-data "web/public/squads.json;web/public" --add-data "payload/ps4cecie.elf;payload" --add-data "ui/index.html;ui" app.py
-      - run: gh release create "${{ github.ref_name }}" dist/FCSquadUpdater.exe --generate-notes
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/FCSquadUpdater.exe
+          if-no-files-found: error
+
+  ps4:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get the tools
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq clang-18 lld-18 llvm-18
+          mkdir ../tools && cd ../tools
+          curl -sSfL -o oo.tgz https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz
+          curl -sSfL -o sdk.zip https://github.com/ps4-payload-dev/sdk/releases/download/v0.9/ps4-payload-sdk.zip
+          # for PkgTool
+          curl -sSfL -o ssl.deb http://deb.debian.org/debian/pool/main/o/openssl/libssl1.1_1.1.1w-0+deb11u1_amd64.deb
+          sha256sum -c <<'EOF'
+          3c7cd5bb593ca74fa1c13fd59f3938dc0fc07985167f7275063019e63abe4526  oo.tgz
+          3190e88255a72161e5ce2f22a8ae8f638a2c5a9d1ff1e0209ed692d36b4d9ec5  sdk.zip
+          aadf8b4b197335645b230c2839b4517aa444fd2e8f434e5438c48a18857988f7  ssl.deb
+          EOF
+          tar xzf oo.tgz && unzip -q sdk.zip && dpkg-deb -x ssl.deb ssl
+          git clone -q https://github.com/hzhreal/cecie-payload
+          git -C cecie-payload checkout -q 68be1b87f5d55046223ba52ec3abd04ac3561acc
+      - name: Test and build
         env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'v1.00' }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]\.[0-9][0-9]$ ]] || { echo "Tags must be like v1.07"; exit 1; }
+          tools=$(cd ../tools && pwd)
+          export VERSION=${TAG#v} PS4_PAYLOAD_SDK=$tools/ps4-payload-sdk OO_PS4_TOOLCHAIN=$tools/OpenOrbis/PS4Toolchain
+          export LLVM_CONFIG=/usr/lib/llvm-18/bin/llvm-config LD_LIBRARY_PATH=$tools/ssl/usr/lib/x86_64-linux-gnu
+          bash ps4-app/build.sh "$tools/cecie-payload"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ps4
+          path: dist/FCSquadUpdater.pkg
+          if-no-files-found: error
+
+  # Both files at once: the PS4 app looks for its package in the last release
+  release:
+    if: github.ref_type == 'tag'
+    needs: [windows, ps4]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - run: gh release create "$TAG" FCSquadUpdater.exe FCSquadUpdater.pkg --generate-notes
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
