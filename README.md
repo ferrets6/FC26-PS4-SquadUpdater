@@ -1,3 +1,8 @@
+> [!WARNING]
+> **Deprecated: this project moved to [FC-Squad-Updater](https://github.com/ferrets6/FC-Squad-Updater).**
+> New versions of the PS4 app, the Windows app and the website are only there:
+> [downloads](https://github.com/ferrets6/FC-Squad-Updater/releases/latest) · [website](https://fc-squad-updater.netlify.app/)
+
 # EA FC PS4 Squad Updater
 
 Update your EA FC 26 or FC 27 PS4 squads with the latest EA data — no need to relaunch the game.

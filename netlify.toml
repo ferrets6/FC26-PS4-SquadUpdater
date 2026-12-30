@@ -10,3 +10,10 @@
 [[edge_functions]]
   function = "squad-proxy"
   path     = "/api/squad-proxy"
+
+# The website moved
+[[redirects]]
+  from   = "/*"
+  to     = "https://fc-squad-updater.netlify.app/:splat"
+  status = 301
+  force  = true
