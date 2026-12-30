@@ -1,7 +1,7 @@
 name: Archive squads
 on:
   schedule:
-    - cron: "17 5 * * *"
+    - cron: "17 5,11,17,23 * * *"
   workflow_dispatch:
 permissions:
   contents: write
