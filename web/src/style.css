@@ -297,3 +297,9 @@ code {
 }
 .squads-note:empty { display: none; }
 .squads-note.is-warning { color: #fbbf24; }
+.app-links {
+  margin: 1rem 0 0;
+  font-size: .8rem;
+  color: var(--text-dim);
+}
+.app-links a { color: var(--accent); }

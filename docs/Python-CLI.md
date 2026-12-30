@@ -166,11 +166,13 @@ python ps4.py                  # find the PS4 on the local network
 python ps4.py 192.168.1.50     # use a specific PS4
 ```
 
-1. On the PS4, enable GoldHEN's FTP server and start [Cecie](https://github.com/Team-Alua/cecie.nim)
+1. On the PS4, turn on the FTP server and the BinLoader in GoldHEN's settings
 2. Close the game
 3. Run the script, then pick the save and the squads
 
 Saves are encrypted, and only the PS4 can open them: that is what Cecie is for. The original save is
-first copied to `backup/ps4/`. The new one is checked before replacing it, and the original is put back
-if the copy fails. To restore a backup by hand, copy the `sdimg_*` and `.bin` files back over FTP to
-`/user/home/<userId>/savedata/<titleId>/`.
+first copied to `backup/ps4/`. The squads are written inside the save, read back to check them, and the
+original ones are put back if something goes wrong.
+
+Do not copy the `sdimg_*` file of a backup back over FTP: the PS4 refuses it as corrupted, even if it is
+identical. To go back, import the `DATA` file of the backup with Apollo Save Tool.

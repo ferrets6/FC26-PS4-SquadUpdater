@@ -1,8 +1,10 @@
 """Self-check of the PS4 update flow against a fake console:  python test_ps4.py"""
 import os
+import posixpath
 import struct
 import tempfile
 
+import app
 import main as m
 import ps4 as p
 
@@ -39,7 +41,8 @@ def crypt(data):
 
 
 class Fake(p.Console):
-    def __init__(self, cecie=True, running=False, corrupt=False):
+    def __init__(self, cecie=True, running=False, corrupt=False, loader=False):
+        self.loader = loader
         self.ip, self.up, self.running, self.corrupt = "fake", cecie, running, corrupt
         self.files = {PATH: crypt(OLD), PATH.replace("sdimg_", "") + ".bin": b"key"}
 
@@ -51,17 +54,31 @@ class Fake(p.Console):
     def clean(self, path=p.WORK_DIR): pass
 
     def put(self, path, data):
-        if path == PATH and self.corrupt:
-            self.corrupt, data = False, data[:10]
+        assert path != PATH, "the PS4 refuses saves replaced over FTP"
         self.files[path] = data
+
+    def notify(self, message):
+        self.shown = message
+
+    def quit(self):
+        self.up = False
+
+    def send_payload(self):
+        if not self.loader:
+            raise OSError("refused")
+        self.up = True
 
     def cecie(self, request, **a):
         if not self.up:
             raise OSError("refused")
+        save = posixpath.normpath("/data/" + a.get("saveName", ""))
         if request == "rtDumpSave":
-            self.files[a["targetFolder"] + "/DATA"] = crypt(self.files["/data/" + a["saveName"]])
+            self.files[a["targetFolder"] + "/DATA"] = crypt(self.files[save])
         elif request == "rtUpdateSave":
-            self.files["/data/" + a["saveName"]] = crypt(self.files[a["sourceFolder"] + "/DATA"])
+            data = self.files[a["sourceFolder"] + "/DATA"]
+            if self.corrupt:
+                self.corrupt, data = False, data[:10]
+            self.files[save] = crypt(data)
 
 
 def run(ps4, db=NEW, confirm=None):
@@ -77,16 +94,21 @@ with tempfile.TemporaryDirectory() as tmp:
     os.chdir(tmp)
     try:
         ok = Fake()
-        assert run(ok)
+        assert run(ok) and "installed" in ok.shown and not ok.up
         assert crypt(ok.files[PATH]) == HEAD.replace(b"CRC!", bytes(4)) + NEW
 
         for ps4 in (Fake(cecie=False), Fake(running=True)):
             assert not run(ps4) and crypt(ps4.files[PATH]) == OLD
 
+        started = Fake(cecie=False, loader=True)   # the payload is sent when Cecie does not answer
+        assert run(started) and crypt(started.files[PATH]).endswith(NEW)
+        same = Fake()   # squads already installed: nothing is written
+        assert not run(same, DB) and "nothing" in same.shown and crypt(same.files[PATH]) == OLD
+
         other_game = Fake()
         assert not run(other_game, NEW[:8] + b"\x01" + NEW[9:]) and crypt(other_game.files[PATH]) == OLD
 
-        asked, more = [], Fake()
+        asked, more = [], Fake(loader=True)
         assert not run(more, MORE, lambda teams: asked.append(teams)) and crypt(more.files[PATH]) == OLD
         assert asked == [["Curaçao"]]
         assert run(more, MORE, lambda teams: True) and crypt(more.files[PATH]).endswith(MORE)
@@ -100,10 +122,22 @@ with tempfile.TemporaryDirectory() as tmp:
     finally:
         os.chdir(home)
 
+assert open(p.PAYLOAD, "rb").read(4) == b"\x7fELF"
 assert m.new_content(DB, MORE) == (["Curaçao"], 1)   # the kit of a new team is not counted
 assert m.new_content(MORE, DB) == ([], 1)
+assert app.parse_link("fcsquads://install?game=fc27&squads=598") == ("fc27", 598)
+assert app.parse_link("fcsquads://install?game=fc27") == ("fc27", None)
+assert app.parse_link("fcsquads://x?game=../a&squads=1;calc") == (None, None)
+assert app.parse_link("") == (None, None)
 assert m.detect_game(OLD, {"fc27": GAME}) is GAME
 assert m.game_version_at(GAME, "2026-12-15") == "1.12"
 assert m.game_version_at(GAME, "2026-12-01") == "1.10"
 assert m.game_version_at(GAME, "2026-11-03") is None
+# EA's latest squads come first, whether or not they are archived already
+archive = [dict(loc=f"x/squads_{d}_{n}_1_9.bin", date=f"{d[:4]}-{d[4:6]}-{d[6:]}", number=n) for d, n in (("20261215", 598), ("20261103", 590))]
+real = m.latest_squad_loc
+for latest, numbers in (("x/squads_20261215_598_1_9.bin", [598, 590]), ("x/squads_20261222_601_1_9.bin", [601, 598, 590])):
+    m.latest_squad_loc = lambda game: latest
+    assert [c["number"] for c in app.squads_choices({**GAME, "squads": archive})] == numbers
+m.latest_squad_loc = real
 print("ok")

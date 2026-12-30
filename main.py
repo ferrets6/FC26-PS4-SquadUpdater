@@ -9,10 +9,7 @@ import hashlib
 import json
 import urllib.request
 import xml.etree.ElementTree as ET
-import ssl
 from glob import glob
-
-ssl._create_default_https_context = ssl._create_unverified_context
 
 # ─────────────────────────────── Games & Squads ───────────────────────────────
 # Games, EA content URLs and archived squad releases, kept up to date by archive.py
@@ -643,14 +640,19 @@ def prompt_choice(title, options):
         print("  Invalid selection, try again.")
 
 
-def prompt_squads(game):
-    """Ask which squads to install. Returns a CDN path, or None for the latest."""
+def squads_labels(game):
+    """Descriptions of the squads to choose from: the latest, then every archived release."""
     options = ["Latest available"]
     for s in game["squads"]:
         version = game_version_at(game, s["date"])
         warning = f"  ! {describe_teams(s['newTeams'])}" if s.get("newTeams") else ""
         options.append(s["date"] + (f"  (game version {version})" if version else "") + warning)
-    choice = prompt_choice(f"Which {game['name']} squads?", options)
+    return options
+
+
+def prompt_squads(game):
+    """Ask which squads to install. Returns a CDN path, or None for the latest."""
+    choice = prompt_choice(f"Which {game['name']} squads?", squads_labels(game))
     return game["squads"][choice - 1]["loc"] if choice else None
 
 

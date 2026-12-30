@@ -6,6 +6,11 @@ output/*
 downloaded/*
 __pycache__/*
 
+# Windows app build
+build/
+dist/
+*.spec
+
 # Web app
 web/node_modules/
 web/dist/
