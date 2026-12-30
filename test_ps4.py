@@ -39,9 +39,9 @@ class Fake(p.Console):
         if not self.up:
             raise OSError("refused")
         if request == "rtDumpSave":
-            self.files[a["targetFolder"] + "/DATA"] = crypt(self.files[a["saveName"]])
+            self.files[a["targetFolder"] + "/DATA"] = crypt(self.files["/data/" + a["saveName"]])
         elif request == "rtUpdateSave":
-            self.files[a["saveName"]] = crypt(self.files[a["sourceFolder"] + "/DATA"])
+            self.files["/data/" + a["saveName"]] = crypt(self.files[a["sourceFolder"] + "/DATA"])
 
 
 def run(ps4, db=NEW):

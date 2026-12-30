@@ -23,6 +23,7 @@ import main as m
 FTP_PORT   = 2121
 CECIE_PORT = 1234
 WORK_DIR   = "/data/fc-squad-updater"   # temporary folder on the PS4
+CECIE_SAVE = "fc-squad-updater/save"     # the same folder, relative to Cecie's save directory (/data)
 
 
 def local_hosts():
@@ -144,7 +145,7 @@ def dump(ps4, image, key, step):
     ps4.mkdir(out)
     ps4.put(f"{WORK_DIR}/save", image)
     ps4.put(f"{WORK_DIR}/save.bin", key)
-    ps4.cecie("rtDumpSave", saveName=f"{WORK_DIR}/save", targetFolder=out)
+    ps4.cecie("rtDumpSave", saveName=CECIE_SAVE, targetFolder=out)
     return ps4.get(f"{out}/DATA")
 
 
@@ -153,7 +154,7 @@ def rebuild(ps4, image, key, patched):
     ps4.mkdir(f"{WORK_DIR}/in")
     ps4.put(f"{WORK_DIR}/in/DATA", patched)
     ps4.put(f"{WORK_DIR}/save", image)
-    ps4.cecie("rtUpdateSave", saveName=f"{WORK_DIR}/save", sourceFolder=f"{WORK_DIR}/in")
+    ps4.cecie("rtUpdateSave", saveName=CECIE_SAVE, sourceFolder=f"{WORK_DIR}/in")
     result = ps4.get(f"{WORK_DIR}/save")
     if len(result) != len(image) or dump(ps4, result, key, "check") != patched:
         raise OSError("the rebuilt save does not match, nothing was changed")
