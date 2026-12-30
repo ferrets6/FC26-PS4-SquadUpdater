@@ -1,0 +1,129 @@
+diff --git a/source/main.c b/source/main.c
+index b8108f4..d532bd2 100644
+--- a/source/main.c
++++ b/source/main.c
+@@ -1,6 +1,7 @@
+ #include <errno.h>
+ #include <inttypes.h>
+ #include <netinet/in.h>
++#include <poll.h>
+ #include <pthread.h>
+ #include <signal.h>
+ #include <stdbool.h>
+@@ -46,6 +47,27 @@ static inline bool json_get_bool(const json_t *obj, const char *p)
+ 	return json_getBoolean(a);
+ }
+ 
++int sceKernelSendNotificationRequest(int device, const void *request, size_t size, int unknown);
++
++// show a message in the top left corner
++static void notify(const char *message)
++{
++	struct {
++		int unknown1[4];
++		int target_id;
++		char unknown2[25];
++		char message[1024];
++		char unknown3[2051];
++	} request = {0};
++	_Static_assert(sizeof(request) == 0xC30, "size expected by the system");
++
++	request.target_id = -1;
++	snprintf(request.message, sizeof(request.message), "%s", message);
++	sceKernelSendNotificationRequest(0, &request, sizeof(request), 0);
++}
++
++static volatile bool quit;
++
+ static void *handle_client(void *arg)
+ {
+ 	int client = *(int *)arg;
+@@ -95,6 +117,20 @@ static void *handle_client(void *arg)
+ 		if (keyset != NULL)
+ 			snprintf(out, sizeof(out), o, keyset);
+ 	}
++	else if ( strcmp(rt, "rtQuit") == 0) {
++		quit = true;
++		strncpy(out, SR_OK(""), sizeof(out));
++	}
++	else if ( strcmp(rt, "rtNotify") == 0) {
++		const json_t *n = json_getProperty(json, "notify");
++		if (n == NULL || json_getType(n) != JSON_OBJ)
++			goto exit;
++		const char *message = json_get_str(n, "message");
++		if (message == NULL)
++			goto exit;
++		notify(message);
++		strncpy(out, SR_OK(""), sizeof(out));
++	}
+ 	else if ( strcmp(rt, "rtCreateSave") == 0 ) {
+ 		const json_t *create = json_getProperty(json, "create");
+ 		if (create == NULL || json_getType(create) != JSON_OBJ)
+@@ -194,27 +230,17 @@ int main(void)
+ 			goto retry;
+ 		}
+ 
++		int on = 1;
++		setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on));
++
+ 		struct sockaddr_in addr = {0};
+ 		addr.sin_family = AF_INET;
+ 		addr.sin_addr.s_addr = htonl(INADDR_ANY);
+ 		addr.sin_port = htons(port);
+ 
+ 		if ( bind(sock, (struct sockaddr *)&addr, sizeof(addr)) != 0 ) {
+-			if (errno != EADDRINUSE) {
+-				perror("bind");
+-				goto retry;
+-			}
+-			printf("Killing old process...\n");
+-			pid_t old_pid;
+-			if ( readfile(CECIE_PID_PATH, (uint8_t *)&old_pid, sizeof(old_pid), 0) != sizeof(old_pid) ) {
+-				fprintf(stderr, "Failed to read old process ID from file.\n");
+-				return EXIT_FAILURE;
+-			}
+-			if ( kill(old_pid, SIGTERM) != 0 ) {
+-				fprintf(stderr, "Failed to kill old process.\n");
+-				return EXIT_FAILURE;
+-			}
+-			unlink(CECIE_PID_PATH);
++			// never kill the old process: GoldHEN runs payloads inside a system process
++			perror("bind");
+ 			goto retry;
+ 		}
+ 		if ( writefile(CECIE_PID_PATH, (uint8_t *)&pid, sizeof(pid)) != 0 ) {
+@@ -233,6 +259,18 @@ int main(void)
+ 		socklen_t addr_len;
+ 		int client;
+ 		for (;;) {
++			// returning from main is the only clean way to stop inside a system process
++			struct pollfd pfd = { .fd = sock, .events = POLLIN };
++			int ready = poll(&pfd, 1, 500);
++			if (quit) {
++				close(sock);
++				unlink(CECIE_PID_PATH);
++				sleep(1); // let the last client thread finish
++				return EXIT_SUCCESS;
++			}
++			if (ready == 0)
++				continue;
++
+ 			addr_len = sizeof(client_addr);
+ 			client = accept(sock, (struct sockaddr *)&client_addr, &addr_len);
+ 			if (client < 0) {
+diff --git a/source/savedata.c b/source/savedata.c
+index a8311c4..4503926 100644
+--- a/source/savedata.c
++++ b/source/savedata.c
+@@ -273,6 +273,11 @@ static int savedata_init(const char image_path[MAX_PATH_LEN], SaveData *sd)
+ 			char image_key_path[MAX_PATH_LEN];
+ 			if ( path_concat(image_key_path, image_path, ".bin") != 0 )
+ 				return -9;
++			// in the PS4's own folders the key of sdimg_NAME is NAME.bin
++			char *base = strrchr(image_key_path, '/');
++			base = base == NULL ? image_key_path : base + 1;
++			if (strncmp(base, "sdimg_", 6) == 0)
++				memmove(base, base + 6, strlen(base + 6) + 1);
+ 			size = file_getsize(image_key_path);
+ 			if (size < 0)
+ 				return -10;

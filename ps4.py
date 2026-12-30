@@ -3,8 +3,8 @@
   python ps4.py                  find the PS4 on the local network
   python ps4.py 192.168.1.50     use a specific PS4
 
-Needs on the PS4: GoldHEN's FTP server, and Cecie running (it mounts the encrypted
-save). Without Cecie the save is only backed up, nothing is changed.
+Needs on the PS4: GoldHEN's FTP server and BinLoader. A payload (payload/README.md)
+decrypts and encrypts the save; no app has to be installed or opened.
 """
 import io
 import ipaddress
@@ -22,8 +22,9 @@ import main as m
 
 FTP_PORT   = 2121
 CECIE_PORT = 1234
+BIN_PORT   = 9090   # GoldHEN's BinLoader. Never probe it: an empty connection may stop it
+PAYLOAD    = os.path.join(os.path.dirname(os.path.abspath(__file__)), "payload", "ps4cecie.elf")
 WORK_DIR   = "/data/fc-squad-updater"   # temporary folder on the PS4
-CECIE_SAVE = "fc-squad-updater/save"     # the same folder, relative to Cecie's save directory (/data)
 
 
 def local_hosts():
@@ -95,13 +96,65 @@ class Console:
         """Send a command to Cecie. Raises OSError if it fails or is not running."""
         body = {"RequestType": request}
         if params:
-            body[{"rtDumpSave": "dump", "rtUpdateSave": "update"}[request]] = {**params, "selectOnly": []}
+            body[{"rtDumpSave": "dump", "rtUpdateSave": "update", "rtNotify": "notify"}[request]] = {**params, "selectOnly": []}
         with socket.create_connection((self.ip, CECIE_PORT), timeout=5) as s:
             s.settimeout(120)
             s.sendall(json.dumps(body).encode() + b"\r\n")
             reply = s.recv(1024)
         if b"srInvalid" in reply or not reply:
             raise OSError(f"Cecie could not complete {request}: {reply.decode(errors='replace')}")
+
+
+
+    def notify(self, message):
+        """Show a notification on the PS4. It is only a courtesy: failures are ignored."""
+        try:
+            self.cecie("rtNotify", message=f"FC Squad Updater: {message}")
+        except OSError:
+            pass
+
+    def quit(self):
+        """Stop the payload, so that the next update sends a fresh one."""
+        try:
+            self.cecie("rtQuit")
+        except OSError:
+            pass
+
+    def send_payload(self):
+        """Start the Cecie payload. Raises OSError if the BinLoader is off."""
+        with open(PAYLOAD, "rb") as f:
+            payload = f.read()
+        try:
+            self.mkdir("/data/cecie")
+        except all_errors:
+            pass   # already there
+        self.put("/data/cecie/config.ini", f"saveDirectory=/data\nport={CECIE_PORT}\n".encode())
+        with socket.create_connection((self.ip, BIN_PORT), timeout=5) as s:
+            s.sendall(payload)
+
+
+def start_cecie(ps4, wait=15):
+    """Make sure Cecie answers, sending its payload if needed. Returns False if it does not."""
+    try:
+        ps4.cecie("rtKeySet")
+        return True
+    except OSError:
+        pass
+    try:
+        ps4.send_payload()
+    except all_errors:
+        print(f"\nCould not send the payload to {ps4.ip}: turn on the BinLoader in GoldHEN's settings "
+              "(if it is on, turn it off and on again) and retry.")
+        return False
+    end = time.monotonic() + wait
+    while time.monotonic() < end:
+        try:
+            ps4.cecie("rtKeySet")
+            return True
+        except OSError:
+            time.sleep(1)
+    print("\nThe payload did not start on the PS4.")
+    return False
 
 
 def sfo_version(sfo):
@@ -139,36 +192,36 @@ def find_saves(ps4, games):
     return saves
 
 
-def dump(ps4, image, key, step):
-    """Decrypt a save image on the PS4 and return its DATA file."""
+# The save is always opened where it is. Never replace the sdimg_ file over FTP: the PS4
+# creates it in a special way, and refuses a copy as corrupted even if it is identical.
+
+def dump(ps4, path, step):
+    """Decrypt the save at path and return its DATA file."""
     out = f"{WORK_DIR}/{step}"
     ps4.mkdir(out)
-    ps4.put(f"{WORK_DIR}/save", image)
-    ps4.put(f"{WORK_DIR}/save.bin", key)
-    ps4.cecie("rtDumpSave", saveName=CECIE_SAVE, targetFolder=out)
+    ps4.cecie("rtDumpSave", saveName=f"..{path}", targetFolder=out)
     return ps4.get(f"{out}/DATA")
 
 
-def rebuild(ps4, image, key, patched):
-    """Return the save image with DATA replaced, after checking it decrypts correctly."""
-    ps4.mkdir(f"{WORK_DIR}/in")
-    ps4.put(f"{WORK_DIR}/in/DATA", patched)
-    ps4.put(f"{WORK_DIR}/save", image)
-    ps4.cecie("rtUpdateSave", saveName=CECIE_SAVE, sourceFolder=f"{WORK_DIR}/in")
-    result = ps4.get(f"{WORK_DIR}/save")
-    if len(result) != len(image) or dump(ps4, result, key, "check") != patched:
-        raise OSError("the rebuilt save does not match, nothing was changed")
-    return result
+def write_data(ps4, path, data, step):
+    """Replace DATA inside the save at path, then read it back to check it."""
+    source = f"{WORK_DIR}/{step}"
+    ps4.mkdir(source)
+    ps4.put(f"{source}/DATA", data)
+    if ps4.get(f"{source}/DATA") != data:
+        raise OSError("the squads were not copied correctly to the PS4")
+    ps4.cecie("rtUpdateSave", saveName=f"..{path}", sourceFolder=source)
+    if dump(ps4, path, f"{step}-check") != data:
+        raise OSError("the squads were not written correctly")
 
 
 def install(ps4, path, new, original):
-    """Overwrite the save on the PS4, putting the original back if the copy goes wrong."""
+    """Write the new DATA in the save, putting the original back if something goes wrong."""
     try:
-        ps4.put(path, new)
-        if ps4.get(path) != new:
-            raise OSError("the save was not copied correctly")
+        write_data(ps4, path, new, "new")
     except all_errors:
-        ps4.put(path, original)
+        print("  Something went wrong, putting the original squads back...")
+        write_data(ps4, path, original, "original")
         raise
 
 
@@ -179,8 +232,18 @@ def confirm_teams(teams):
     return input("Install them anyway? [y/N]: ").strip().lower() == "y"
 
 
+def game_running(ps4, game):
+    """Whether the game is open: its saves must not be touched then."""
+    if not any(name.startswith(game["titleId"]) for name, _ in ps4.ls("/mnt/sandbox")):
+        return False
+    print(f"\n{game['name']} is running: close it and try again.")
+    return True
+
+
 def update(ps4, save, choose_squads, confirm=confirm_teams):
     """Back up a save, patch it with the squads returned by choose_squads(), install it."""
+    if game_running(ps4, save["game"]):
+        return False
     title = save["game"]["titleId"]
     path  = f"{save['folder']}/sdimg_{save['name']}"
     image = ps4.get(path)
@@ -194,35 +257,40 @@ def update(ps4, save, choose_squads, confirm=confirm_teams):
             f.write(data)
     print(f"  Backup created: {backup}")
 
-    try:
-        ps4.cecie("rtKeySet")
-    except OSError:
-        print(f"\nCecie is not running on {ps4.ip}: start it on the PS4 and try again.")
+    if not start_cecie(ps4):
         return False
+    ps4.notify("updating the squads, keep the game closed")
+    result = "nothing was changed"
 
-    ps4.clean()
-    ps4.mkdir(WORK_DIR)
     try:
+        ps4.clean()
+        ps4.mkdir(WORK_DIR)
         print("  Decrypting the save...")
         data_path = os.path.join(backup, "DATA")
         with open(data_path, "wb") as f:
-            data = dump(ps4, image, key, "out")
+            data = dump(ps4, path, "out")
             f.write(data)
         patched = m.patch_squads(choose_squads(), data_path)
         if patched is None:
             return False
         db       = data.find(m.T3DB, 1000)
+        if data[db:] == patched[db:]:
+            print("\nThis save already has these squads.")
+            return False
         teams, _ = m.new_content(data[db:], patched[db:])
         if teams and not confirm(teams):
             return False
-        print("  Encrypting and checking the new save...")
-        new = rebuild(ps4, image, key, patched)
-        if any(name.startswith(title) for name, _ in ps4.ls("/mnt/sandbox")):
-            print(f"\n{save['game']['name']} is running: close it and try again.")
+        if game_running(ps4, save["game"]):
             return False
-        install(ps4, path, new, image)
+        print("  Writing and checking the squads...")
+        install(ps4, path, patched, data)
+        result = "squads installed! You can open the game"
     finally:
-        ps4.clean()
+        ps4.notify(result)
+        try:
+            ps4.clean()
+        finally:
+            ps4.quit()
     return True
 
 
@@ -246,7 +314,7 @@ def main():
     loc    = m.prompt_squads(save["game"])
 
     if update(ps4, save, lambda: m.download_squad_data(save["game"], loc)):
-        print("\nDone! Load the squads from the game's menu.")
+        print("\nDone! You can open the game.")
     else:
         sys.exit("Nothing was changed on the PS4.")
 

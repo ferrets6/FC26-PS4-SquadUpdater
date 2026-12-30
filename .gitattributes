@@ -1,0 +1,2 @@
+payload/*.elf binary
+payload/*.patch text eol=lf

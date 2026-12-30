@@ -39,14 +39,27 @@ Requires Python 3.8+ and Windows.
 
 ---
 
-## Directly on the PS4 (experimental)
+## Windows app (experimental)
+
+Installs the squads straight on a jailbroken PS4 on your network, no USB needed.
+[Download it](https://github.com/ferrets6/FC26-PS4-SquadUpdater/releases/latest/download/FCSquadUpdater.exe) and open it once:
+after that, the website can open it for you. On the PS4 you only need
+the FTP server and the BinLoader, both in GoldHEN's settings: the save is decrypted and encrypted by
+[cecie-payload](https://github.com/hzhreal/cecie-payload), which the app sends by itself.
+
+The app is not signed, so Windows may warn you the first time. It needs Microsoft's WebView2, already
+included in Windows 11 and in most Windows 10 PCs. Backups are in `%LOCALAPPDATA%\FC Squad Updater\backup`.
+
+---
+
+## Directly on the PS4 from the command line (experimental)
 
 ```bash
 python ps4.py
 ```
 
 Finds your PS4 on the network, backs up the save, patches it and puts it back over FTP — no USB.
-Works on any OS; needs GoldHEN's FTP server and [Cecie](https://github.com/Team-Alua/cecie.nim) running on the PS4.
+Works on any OS; same requirements on the PS4.
 
 → **[docs/Python-CLI.md](docs/Python-CLI.md#directly-on-the-ps4)**
 

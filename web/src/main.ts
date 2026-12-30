@@ -12,6 +12,7 @@ const dropFilename = document.getElementById("drop-filename") as HTMLParagraphEl
 const gameSelect   = document.getElementById("game")          as HTMLSelectElement;
 const squadsSelect = document.getElementById("squads")        as HTMLSelectElement;
 const squadsNote   = document.getElementById("squads-note")   as HTMLParagraphElement;
+const appLink      = document.getElementById("app-link")       as HTMLAnchorElement;
 const statusEl     = document.getElementById("status")        as HTMLDivElement;
 const downloadBtn  = document.getElementById("download-btn")  as HTMLButtonElement;
 
@@ -19,6 +20,7 @@ const downloadBtn  = document.getElementById("download-btn")  as HTMLButtonEleme
 
 interface Squads {
   date: string;
+  number: number;
   loc: string;
   schema: string;
   /** What these squads add to the previous release. Missing for the oldest one. */
@@ -68,6 +70,8 @@ function showNote(): void {
   const list  = games[gameSelect.value]?.squads ?? [];
   const index = squadsSelect.value ? list.findIndex(s => s.loc === squadsSelect.value) : 0;
   const squads = list[index], previous = list[index + 1];
+  // The Windows app opens with the same choice
+  appLink.href = `fcsquads://install?game=${gameSelect.value}` + (squadsSelect.value && squads ? `&squads=${squads.number}` : "");
   squadsNote.classList.toggle("is-warning", !!squads?.newTeams?.length);
   if (!squads?.newTeams || !previous) {
     squadsNote.textContent = squads ? "No older squads to compare these with." : "";

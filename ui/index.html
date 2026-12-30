@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FC Squad Updater</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111713);--ink:light-dark(#10201a,#eef4ef);--soft:light-dark(#55645c,#a3b3a9);
+--line:light-dark(#d5ddd7,#2c3830);--pick:light-dark(#e9f5ec,#1b2c21);--grass:#1e7b43;--grass2:#1a6f3c;--deep:#0c3a20;--go:#ffdf3d;--warn:light-dark(#9a4a00,#ffb866)}
+*{box-sizing:border-box;min-width:0;margin:0}[hidden]{display:none!important}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 "Segoe UI Variable Text","Segoe UI",sans-serif;display:grid;grid-template-columns:minmax(300px,38%) 1fr;overflow:hidden;user-select:none}
+h1{font:600 38px/1.05 Bahnschrift,"Segoe UI",sans-serif;text-wrap:balance}
+button,select,input{font:inherit;color:inherit;min-height:44px;border-radius:6px}
+button{border:0;cursor:pointer}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+aside{position:relative;background:var(--grass);color:#fff;display:flex;flex-direction:column;justify-content:flex-end}
+aside>svg{position:absolute;inset:0;width:100%;height:100%}
+.console{position:relative;background:var(--deep);padding:20px 24px 24px;display:grid;gap:12px}
+.console label{display:grid;gap:4px;font-size:14px;color:#c9e2d1}
+.console select,.console input{width:100%;padding:0 10px;background:#fff;color:#10201a;border:0;font-size:16px}
+.row{display:flex;gap:8px;align-items:end}.row>label{flex:1}
+.row button{background:#fff;color:#0c3a20;padding:0 14px;font-weight:600}
+main{display:flex;flex-direction:column;height:100vh;padding:32px 32px 24px;gap:16px}
+#lead{color:var(--soft);max-width:60ch;user-select:text}
+#body{flex:1;overflow-y:auto;margin:0 -8px;padding:4px 8px}
+.pick{display:grid;grid-template-columns:auto 1fr auto;gap:2px 14px;align-items:center;padding:14px;border-bottom:1px solid var(--line);cursor:pointer}
+.pick:has(:checked){background:var(--pick);border-radius:8px;border-color:transparent}
+.pick:has(:focus-visible){outline:3px solid var(--grass)}
+.pick input{width:20px;min-height:20px;height:20px;accent-color:var(--grass);outline:0}
+.pick b{font:600 21px/1.2 Bahnschrift,"Segoe UI",sans-serif}.pick span{color:var(--soft);font-size:15px}
+.pick small{grid-column:2/-1;font-size:14px;color:var(--soft)}.pick small.warn{color:var(--warn)}
+ol{padding:0;list-style:none}ol li{display:flex;gap:14px;align-items:center;padding:12px 0;color:var(--soft);font-size:18px}
+ol i{width:22px;height:22px;border-radius:50%;border:2px solid var(--line);flex:none}
+ol .now{color:var(--ink);font-weight:600}ol .now i{border-color:var(--grass);border-top-color:transparent;animation:s 1s linear infinite}
+ol .ok{color:var(--ink)}ol .ok i{background:var(--grass);border-color:var(--grass)}ol .ko i{background:var(--warn);border-color:var(--warn)}
+@keyframes s{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){ol .now i{animation:none}}
+#help li{display:block;color:var(--ink);font-size:16px;border-bottom:1px solid var(--line)}
+details{margin-top:12px;color:var(--soft);font-size:14px}summary{cursor:pointer;padding:8px 0}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 Consolas,monospace;user-select:text}
+footer{display:flex;justify-content:space-between;align-items:center;gap:16px}
+#go{background:var(--go);color:#10201a;font-weight:700;font-size:17px;padding:0 24px;min-height:52px}
+#backups{background:none;color:var(--soft);text-decoration:underline;text-underline-offset:3px;padding:0 4px}
+dialog{margin:auto;border:0;border-radius:12px;padding:28px;max-width:460px;background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:#0c3a20cc}dialog h2{font:600 26px/1.1 Bahnschrift,"Segoe UI",sans-serif;margin-bottom:10px}
+dialog div{display:flex;gap:10px;justify-content:flex-end;margin-top:22px}
+dialog button{padding:0 18px;font-weight:600;background:var(--pick)}dialog #no{background:var(--grass);color:#fff}
+</style>
+</head>
+<body>
+<aside>
+  <svg viewBox="0 0 380 640" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
+    <defs><path id="shirt" d="M-9-15-24-7-19 5-13 2V18H13V2L19 5 24-7 9-15Q0-8-9-15Z"/></defs>
+    <g id="stripes" fill="#1a6f3c"></g>
+    <g fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="3">
+      <path d="M24 24H356V700H24ZM104 24V112H276V24M146 24V56H234V24M154 112A44 44 0 0 0 226 112M24 356H356"/><circle cx="190" cy="356" r="52"/></g>
+    <g id="team"></g>
+  </svg>
+  <div class="console">
+    <div class="row">
+      <label>PS4 <select id="ip"></select><input id="other" placeholder="192.168.1.20" hidden></label>
+      <button id="connect">Refresh</button>
+    </div>
+    <label>Save to update <select id="save"></select></label>
+  </div>
+</aside>
+<main>
+  <h1 id="title" aria-live="polite">Looking for your PS4</h1>
+  <p id="lead">Checking the consoles on your network.</p>
+  <div id="body">
+    <div id="squads" role="radiogroup" aria-label="Squads"></div>
+    <ol id="help" hidden>
+      <li><b>FTP server</b>: turn it on in GoldHEN's settings.</li>
+      <li><b>BinLoader server</b>: turn it on in the same menu.</li>
+      <li><b>Network</b>: PC and PS4 must be on the same one.</li>
+      <li><b>Not in the list?</b> Choose "Other address" on the left and type the PS4's IP.</li>
+    </ol>
+    <ol id="steps" hidden></ol>
+    <details id="more" hidden><summary>Details</summary><pre id="log"></pre></details>
+  </div>
+  <footer><button id="backups">Open backups</button><button id="go" disabled>Install</button></footer>
+</main>
+<dialog id="ask"><h2>Your game may not know these teams</h2><p id="question"></p>
+  <div><button id="yes">Install anyway</button><button id="no" autofocus>Cancel</button></div></dialog>
+<script>
+{
+const $ = id => document.getElementById(id), svg = 'http://www.w3.org/2000/svg'
+const add = (parent, tag, text = '', cls = '') => { const e = document.createElement(tag); e.textContent = text; e.className = cls; parent.append(e); return e }
+for (let y = 0; y < 700; y += 80) { const r = document.createElementNS(svg, 'rect'); for (const [k, v] of Object.entries({y, width: 380, height: 40})) r.setAttribute(k, v); $('stripes').append(r) }
+for (const [x, y, c] of [[190,60,'#ffdf3d'],[64,160],[148,146],[232,146],[316,160],[106,236],[190,222],[274,236],[80,312],[190,300],[300,312]]) {
+  for (const [d, f] of [[4, '#0c3a20'], [0, c || '#fff']]) { const u = document.createElementNS(svg, 'use'); u.setAttribute('href', '#shirt'); u.setAttribute('x', x + d); u.setAttribute('y', y + d); u.setAttribute('fill', f); $('team').append(u) } }
+
+const STEPS = [['Back up the save', /./], ['Open the save on the PS4', /Backup created/], ['Download the squads', /Downloading/], ['Write and check', /Writing and checking/]]
+let saves = [], busy = true, view = 'squads', step = 0
+const day = iso => new Date(iso + 'T12:00').toLocaleDateString('en-GB', {day: 'numeric', month: 'long', year: 'numeric'})
+const older = (a, b) => { const [x, y] = [a, b].map(v => v.split('.').map(Number)); return x[0] - y[0] || x[1] - y[1] }
+
+function show(name, title, lead) {
+  view = name; $('title').textContent = title; $('lead').textContent = lead
+  for (const id of ['squads', 'help', 'steps']) $(id).hidden = id !== name
+  lock(busy)
+}
+function lock(on) {
+  busy = on
+  for (const id of ['ip', 'other', 'connect', 'save']) $(id).disabled = on
+  const chosen = document.querySelector('[name=squads]:checked')
+  $('go').disabled = on || (view === 'squads' && !chosen)
+  $('go').hidden = view === 'help' || (view === 'steps' && on)
+  $('go').textContent = view === 'steps' ? 'Back to the squads' : 'Install squads'
+}
+function drawSquads() {
+  const save = saves[$('save').value]
+  $('squads').replaceChildren()
+  if (!save) return
+  save.squads.forEach((s, i) => {
+    const row = add($('squads'), 'label', '', 'pick'), radio = add(row, 'input')
+    Object.assign(radio, {type: 'radio', name: 'squads', value: i, checked: i === save.selected, onchange: () => lock(busy)})
+    add(row, 'b', day(s.date)); add(row, 'span', i ? '' : 'Latest')
+    const behind = s.version && save.version && older(save.version, s.version) < 0
+    if (s.version) add(row, 'small', `Released for game version ${s.version}`)
+    if (s.newTeams.length) add(row, 'small', `Adds ${s.newTeams.join(', ')}` + (behind ? `. Your game is ${save.version}, so it may have no name, crest or kits.` : ''), behind ? 'warn' : '')
+  })
+  show('squads', 'Choose the squads', `For ${save.game}${save.version ? ' version ' + save.version : ''}, ${save.user}. Close the game before installing.`)
+}
+async function call(name, ...args) {
+  lock(true)
+  const r = await pywebview.api[name](...args)
+  busy = false
+  return r
+}
+async function connect() {
+  const ip = $('ip').value || $('other').value.trim()
+  if (!ip) { lock(false); return }
+  saves = []; $('save').replaceChildren(); $('squads').replaceChildren(); $('more').hidden = true
+  show('squads', 'Reading the saves', `Connecting to ${ip}.`)
+  const r = await call('load_saves', ip)
+  if (r.error) return show('help', 'The PS4 did not answer', r.error)
+  saves = r.saves
+  saves.forEach((s, i) => $('save').add(new Option(`${s.game}, ${s.user}, ${new Date(s.saved).toLocaleString('en-GB', {dateStyle: 'medium', timeStyle: 'short'})}`, i)))
+  if (saves.length) drawSquads()
+  else show('squads', 'No squads save yet', 'Open the game, save the squads once from its menu, close it, then press Refresh.')
+}
+async function start() {
+  const r = await call('find')
+  for (const ip of r.found || []) $('ip').add(new Option(ip, ip))
+  $('ip').add(new Option('Other address', ''))
+  $('other').hidden = !!$('ip').value
+  if (r.found?.length) return connect()
+  show('help', 'No PS4 found', r.error || 'Check these, then type the address or reopen the app.')
+}
+function drawSteps(state) {
+  $('steps').replaceChildren()
+  STEPS.forEach(([text], i) => add($('steps'), 'li', text, i < step || state === 'ok' ? 'ok' : i > step ? '' : state).prepend(document.createElement('i')))
+}
+async function install() {
+  const i = $('save').value, s = document.querySelector('[name=squads]:checked').value
+  step = 0; $('log').textContent = ''; $('more').hidden = false; busy = true
+  show('steps', 'Installing the squads', 'Keep the PS4 on and the game closed.'); drawSteps('now')
+  const r = await call('install', saves[i].id, +s)
+  drawSteps(r.ok ? 'ok' : 'ko'); $('more').open = !r.ok
+  if (r.ok) show('steps', 'Squads installed', 'You can open the game: it loads them by itself.')
+  else show('steps', r.cancelled ? 'Cancelled' : 'Squads not installed', r.cancelled ? 'Nothing was changed on the PS4.' : r.error)
+}
+// Called by app.py
+window.log = text => {
+  $('log').textContent += text
+  if (view !== 'steps') return
+  STEPS.forEach(([, when], i) => { if (i > step && when.test(text)) step = i })
+  drawSteps('now')
+}
+window.ask = teams => { $('question').textContent = `These squads add ${teams}. If the game is not up to date, they may have no name, crest or kits.`; $('ask').showModal() }
+const answer = ok => { $('ask').close(); pywebview.api.answer(ok) }
+$('yes').onclick = () => answer(true); $('no').onclick = () => answer(false)
+$('ask').oncancel = e => { e.preventDefault(); answer(false) }
+$('ip').onchange = () => { $('other').hidden = !!$('ip').value; $('ip').value ? connect() : $('other').focus() }
+$('other').onkeydown = e => { if (e.key === 'Enter') connect() }
+$('connect').onclick = connect
+$('save').onchange = drawSquads
+$('go').onclick = () => view === 'steps' ? ($('more').hidden = true, drawSquads()) : install()
+$('backups').onclick = () => pywebview.api.open_backups()
+window.pywebview?.api ? start() : addEventListener('pywebviewready', start)
+}
+</script>
+</body>
+</html>
