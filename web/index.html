@@ -4,114 +4,102 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>EA FC PS4 Squad Updater</title>
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚽</text></svg>" />
+    <meta name="description" content="Update the squads of FC 26 and FC 27 on a PS4: install them over the network with the Windows app, or patch a DATA file in your browser." />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='-28 -28 56 56'><rect x='-28' y='-28' width='56' height='56' rx='10' fill='%231e7b43'/><path fill='%23ffdf3d' d='M-9-15-24-7-19 5-13 2V18H13V2L19 5 24-7 9-15Q0-8-9-15Z'/></svg>" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <div class="page">
+    <aside>
+      <svg class="pitch" viewBox="0 0 380 640" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
+        <defs>
+          <pattern id="grass" width="380" height="80" patternUnits="userSpaceOnUse">
+            <rect width="380" height="40" fill="#1a6f3c" />
+          </pattern>
+          <g id="shirt">
+            <path d="M-9-15-24-7-19 5-13 2V18H13V2L19 5 24-7 9-15Q0-8-9-15Z" fill="#0c3a20" transform="translate(4 4)" />
+            <path d="M-9-15-24-7-19 5-13 2V18H13V2L19 5 24-7 9-15Q0-8-9-15Z" fill="currentColor" />
+          </g>
+        </defs>
+        <rect width="380" height="1200" fill="url(#grass)" />
+        <g fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="3">
+          <path d="M24 24H356V1200H24ZM104 24V112H276V24M146 24V56H234V24M154 112A44 44 0 0 0 226 112M24 356H356" />
+          <circle cx="190" cy="356" r="52" />
+        </g>
+        <g>
+          <use href="#shirt" x="190" y="60" class="keeper" />
+          <use href="#shirt" x="64" y="160" />
+          <use href="#shirt" x="148" y="146" />
+          <use href="#shirt" x="232" y="146" />
+          <use href="#shirt" x="316" y="160" />
+          <use href="#shirt" x="106" y="236" />
+          <use href="#shirt" x="190" y="222" />
+          <use href="#shirt" x="274" y="236" />
+          <use href="#shirt" x="80" y="312" />
+          <use href="#shirt" x="190" y="300" />
+          <use href="#shirt" x="300" y="312" />
+        </g>
+      </svg>
 
-      <header class="header">
-        <div class="header-badge">PS4 only</div>
-        <h1 class="header-title">EA FC Squad Updater</h1>
-        <p class="header-subtitle">
-          Drop your FC 26 or FC 27 Squads <code>DATA</code> file to patch it with
-          EA squad data — entirely in your browser.
-        </p>
-      </header>
-
-      <main class="card">
-        <!-- Game and squads selection (squads are filled by main.ts) -->
-        <div class="options">
-          <label>Game
-            <select id="game">
-              <option value="fc27">FC 27</option>
-              <option value="fc26">FC 26</option>
-            </select>
-          </label>
-          <label>Squads
-            <select id="squads"><option value="">Latest available</option></select>
-          </label>
-        </div>
+      <!-- Game and squads selection (squads are filled by main.ts) -->
+      <div class="choice">
+        <label>Game
+          <select id="game">
+            <option value="fc27">FC 27</option>
+            <option value="fc26">FC 26</option>
+          </select>
+        </label>
+        <label>Squads
+          <select id="squads"><option value="">Latest available</option></select>
+        </label>
         <p id="squads-note" class="squads-note" aria-live="polite"></p>
+      </div>
+    </aside>
 
-        <!-- Drop zone -->
+    <main>
+      <h1>Update the squads on your PS4</h1>
+      <p class="lead">Choose the game and the squads, then install them over your network or patch a save yourself.</p>
+
+      <!-- Direct install through the Windows app -->
+      <section class="install">
+        <h2>Install on the PS4</h2>
+        <p>The Windows app finds your PS4, backs up the save and puts the squads in it. No USB stick needed.</p>
+        <a id="app-link" class="btn" href="fcsquads://install">Install with the Windows app</a>
+        <p class="first-time">First time, or nothing opens?
+          <a href="https://github.com/ferrets6/FC26-PS4-SquadUpdater/releases/latest/download/FCSquadUpdater.exe">Download the app</a>
+          and open it once. You need a jailbroken PS4 with GoldHEN.</p>
+      </section>
+
+      <section>
+        <h2>Or patch a save yourself</h2>
+        <p>Export the save with Apollo Save Tool and drop its <code>DATA</code> file here. It never leaves your browser.</p>
+
         <div id="drop-zone" class="drop-zone" role="button" tabindex="0"
              aria-label="Drop DATA file here or click to browse">
-
           <!-- Default state: no file selected yet -->
-          <div id="drop-default" class="drop-zone-inner">
-            <svg class="drop-icon" viewBox="0 0 24 24" fill="none"
-                 stroke="currentColor" stroke-width="1.5">
-              <path stroke-linecap="round" stroke-linejoin="round"
-                d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0
-                   21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" />
-            </svg>
+          <div id="drop-default">
             <p class="drop-label">Drop <strong>DATA</strong> here</p>
-            <p class="drop-hint">or click to browse</p>
+            <p>or click to browse</p>
           </div>
-
           <!-- Loaded state: a file has been selected -->
-          <div id="drop-loaded" class="drop-zone-inner" hidden>
-            <svg class="drop-icon drop-icon--file" viewBox="0 0 24 24" fill="none"
-                 stroke="currentColor" stroke-width="1.5">
-              <path stroke-linecap="round" stroke-linejoin="round"
-                d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5
-                   A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25
-                   m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125
-                   1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z" />
-            </svg>
-            <p id="drop-filename" class="drop-file-name"></p>
-            <p class="drop-hint">click to change file</p>
+          <div id="drop-loaded" hidden>
+            <p id="drop-filename" class="drop-label"></p>
+            <p>click to change file</p>
           </div>
-
         </div>
 
-        <!-- Status -->
         <div id="status" class="status" aria-live="polite"></div>
 
-        <!-- Download button (disabled until a patch is ready) -->
-        <button id="download-btn" class="btn-download" disabled
-                title="Drop or browse a DATA file to get started">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
-               stroke-width="2" width="18" height="18">
-            <path stroke-linecap="round" stroke-linejoin="round"
-              d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25
-                 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5
-                 12m4.5 4.5V3" />
-          </svg>
-          Download updated DATA
-        </button>
+        <!-- Disabled until a patch is ready -->
+        <button id="download-btn" class="btn btn-second" disabled
+                title="Drop or browse a DATA file to get started">Download updated DATA</button>
+      </section>
 
-        <!-- Direct install through the Windows app -->
-        <p class="app-links">
-          Jailbroken PS4 on your network?
-          <a id="app-link" href="fcsquads://install">Install with the Windows app</a>
-          <span class="footer-sep">·</span>
-          <a href="https://github.com/ferrets6/FC26-PS4-SquadUpdater/releases/latest/download/FCSquadUpdater.exe">Download the app</a>
-        </p>
-      </main>
-
-      <footer class="footer">
-        <div class="footer-links">
-          <a href="https://github.com/ferrets6/FC26-PS4-SquadUpdater"
-             target="_blank" rel="noopener">
-            GitHub
-          </a>
-          <span class="footer-sep">·</span>
-          <a href="https://github.com/bucanero/apollo-ps4"
-             target="_blank" rel="noopener">
-            Apollo Save Tool
-          </a>
-          <span class="footer-sep">·</span>
-          <a href="https://www.youtube.com/watch?v=42Y-4qQmlwY"
-             target="_blank" rel="noopener">
-            How to use Apollo Save Tool ↗
-          </a>
-        </div>
-        <p class="footer-note">Your file never leaves your browser</p>
+      <footer>
+        <a href="https://github.com/ferrets6/FC26-PS4-SquadUpdater" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/bucanero/apollo-ps4" target="_blank" rel="noopener">Apollo Save Tool</a>
+        <a href="https://www.youtube.com/watch?v=42Y-4qQmlwY" target="_blank" rel="noopener">How to use Apollo Save Tool</a>
       </footer>
-
-    </div>
+    </main>
 
     <script type="module" src="/src/main.ts"></script>
   </body>
