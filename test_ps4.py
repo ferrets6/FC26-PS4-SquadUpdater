@@ -1,4 +1,5 @@
 """Self-check of the PS4 update flow against a fake console:  python test_ps4.py"""
+import json
 import os
 import posixpath
 import struct
@@ -123,6 +124,11 @@ with tempfile.TemporaryDirectory() as tmp:
         os.chdir(home)
 
 assert open(p.PAYLOAD, "rb").read(4) == b"\x7fELF"
+# The payload has its own list of games
+with open(m.SQUADS_JSON, encoding="utf-8") as f, open("ps4-app/engine/main.c", encoding="utf-8") as source:
+    source = source.read()
+    for game in json.load(f).values():
+        assert game["titleId"] in source and game["contentUrl"] in source, game["name"]
 assert m.new_content(DB, MORE) == (["Curaçao"], 1)   # the kit of a new team is not counted
 assert m.new_content(MORE, DB) == ([], 1)
 assert app.parse_link("fcsquads://install?game=fc27&squads=598") == ("fc27", 598)

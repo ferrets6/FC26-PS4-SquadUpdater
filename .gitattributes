@@ -1,2 +1,4 @@
 payload/*.elf binary
 payload/*.patch text eol=lf
+ps4-app/** text=auto eol=lf
+*.ttf binary
