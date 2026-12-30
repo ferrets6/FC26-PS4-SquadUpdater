@@ -4,6 +4,7 @@ import re
 import ctypes
 import string
 import shutil
+import struct
 import hashlib
 import json
 import urllib.request
@@ -80,6 +81,59 @@ def db_schema(db):
     """Fingerprint of a squad DB's structure: its fixed size and table count.
     It differs between games, so it tells which squads fit a save."""
     return db[8:20].hex()
+
+
+def read_table(db, name):
+    """Return (fields, records) of a DB table: fields maps a 4-letter code to its
+    (type, bit offset, bit length), records are the raw bytes of every row."""
+    count = struct.unpack_from("<I", db, 16)[0]
+    base  = 24 + count * 8 + 4
+    for i in range(count):
+        if db[24 + i * 8:28 + i * 8] == name:
+            pos = base + struct.unpack_from("<I", db, 28 + i * 8)[0]
+            break
+    else:
+        raise ValueError(f"table {name.decode()} not found in the squads")
+    size,   = struct.unpack_from("<I", db, pos + 4)
+    rows,   = struct.unpack_from("<H", db, pos + 18)
+    n_field = db[pos + 24]
+    fields  = {}
+    for i in range(n_field):
+        kind, offset, code, bits = struct.unpack_from("<II4sI", db, pos + 36 + i * 16)
+        fields[code] = (kind, offset, bits)
+    start = pos + 36 + n_field * 16
+    return fields, [db[start + i * size:start + (i + 1) * size] for i in range(rows)]
+
+
+def squad_contents(db):
+    """Return the teams ({id: name}) and the kits ({(team id, kit type)}) of a DB."""
+    def number(row, field):
+        _, offset, bits = field
+        return (int.from_bytes(row, "little") >> offset) & ((1 << bits) - 1)
+
+    def text(row, field):
+        return row[field[1] // 8:].split(b"\0")[0].decode("utf-8", "replace")
+
+    fields, rows = read_table(db, b"lyxL")
+    teams = {number(r, fields[b"mCXg"]): text(r, fields[b"AUsv"]) for r in rows}
+    fields, rows = read_table(db, b"GdtI")
+    kits = {(number(r, fields[b"qljg"]), number(r, fields[b"MlXB"])) for r in rows}
+    return teams, kits
+
+
+def new_content(old_db, new_db):
+    """What new_db adds to old_db: (names of the new teams, number of new kits of the
+    other teams). A game that is too old has no name, crest or kits for a new team."""
+    old_teams, old_kits = squad_contents(old_db)
+    new_teams, new_kits = squad_contents(new_db)
+    teams = sorted(name for i, name in new_teams.items() if i not in old_teams)
+    return teams, sum(team in old_teams for team, _ in new_kits - old_kits)
+
+
+def describe_teams(teams):
+    """"1 new team (Name)", listing at most five names."""
+    names = ", ".join(teams[:5]) + (", ..." if len(teams) > 5 else "")
+    return f"{len(teams)} new team{'s' if len(teams) != 1 else ''} ({names})"
 
 
 def detect_game(data, games):
@@ -502,6 +556,11 @@ def patch_squads(squads_path, data_path):
         print("  ERROR: these squads do not match the structure of this save")
         return None
 
+    teams, _ = new_content(data[t3db_pos:], db_content)
+    if teams:
+        print(f"  WARNING: compared with your save, these squads add {describe_teams(teams)}.")
+        print( "           If the game is not up to date, they may have no name, crest or kits.")
+
     # ── 3. Build cleaned header ──────────────────────────────────────────────
     new_header = bytearray(data[:t3db_pos])
 
@@ -589,7 +648,8 @@ def prompt_squads(game):
     options = ["Latest available"]
     for s in game["squads"]:
         version = game_version_at(game, s["date"])
-        options.append(s["date"] + (f"  (game version {version})" if version else ""))
+        warning = f"  ! {describe_teams(s['newTeams'])}" if s.get("newTeams") else ""
+        options.append(s["date"] + (f"  (game version {version})" if version else "") + warning)
     choice = prompt_choice(f"Which {game['name']} squads?", options)
     return game["squads"][choice - 1]["loc"] if choice else None
 

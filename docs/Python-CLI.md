@@ -146,6 +146,10 @@ The game (FC 26 or FC 27) is recognised from the save. The script then asks whic
 the latest, or an older release for a game that is not fully updated. The game version shown next to a
 release is the one that was current when the squads came out, not a guaranteed requirement.
 
+Squads that add teams are marked. A game older than those teams has no name, crest or kits for them, so
+update it first. The check is made against the previous release and against your own save. It cannot see
+missing faces, and new kits of existing teams are only counted.
+
 The list lives in `web/public/squads.json`. `archive.py` updates it, run daily by the
 `Archive squads` GitHub workflow. To add an older release whose path you know:
 

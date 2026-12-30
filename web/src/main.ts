@@ -1,3 +1,4 @@
+import { describeTeams, newTeams } from "./contents";
 import { decompress } from "./refpack";
 import { dbSchema, patch } from "./patcher";
 import "./style.css";
@@ -10,17 +11,27 @@ const dropLoaded   = document.getElementById("drop-loaded")   as HTMLDivElement;
 const dropFilename = document.getElementById("drop-filename") as HTMLParagraphElement;
 const gameSelect   = document.getElementById("game")          as HTMLSelectElement;
 const squadsSelect = document.getElementById("squads")        as HTMLSelectElement;
+const squadsNote   = document.getElementById("squads-note")   as HTMLParagraphElement;
 const statusEl     = document.getElementById("status")        as HTMLDivElement;
 const downloadBtn  = document.getElementById("download-btn")  as HTMLButtonElement;
 
 // ─── State ───────────────────────────────────────────────────────────────────
+
+interface Squads {
+  date: string;
+  loc: string;
+  schema: string;
+  /** What these squads add to the previous release. Missing for the oldest one. */
+  newTeams?: string[];
+  newKits?: number;
+}
 
 interface Game {
   name: string;
   /** PS4 game versions, newest first. */
   patches: { version: string; date: string }[];
   /** Archived squad releases, newest first. */
-  squads: { date: string; loc: string; schema: string }[];
+  squads: Squads[];
 }
 
 let patchedBlob: Blob | null = null;
@@ -44,10 +55,29 @@ const gamesLoaded = fetch("/squads.json")
 function showSquads(): void {
   const game = games[gameSelect.value];
   squadsSelect.replaceChildren(new Option("Latest available", ""));
-  for (const { date, loc } of game?.squads ?? []) {
+  for (const { date, loc, newTeams: teams } of game?.squads ?? []) {
     const version = game.patches.find(p => p.date <= date)?.version;
-    squadsSelect.add(new Option(version ? `${date} (game version ${version})` : date, loc));
+    const warning = teams?.length ? `⚠ ${teams.length} new team${teams.length === 1 ? "" : "s"} – ` : "";
+    squadsSelect.add(new Option(warning + (version ? `${date} (game version ${version})` : date), loc));
   }
+  showNote();
+}
+
+/** Say what the selected squads add to the previous release. */
+function showNote(): void {
+  const list  = games[gameSelect.value]?.squads ?? [];
+  const index = squadsSelect.value ? list.findIndex(s => s.loc === squadsSelect.value) : 0;
+  const squads = list[index], previous = list[index + 1];
+  squadsNote.classList.toggle("is-warning", !!squads?.newTeams?.length);
+  if (!squads?.newTeams || !previous) {
+    squadsNote.textContent = squads ? "No older squads to compare these with." : "";
+    return;
+  }
+  const kits = squads.newKits ? ` ${squads.newKits} new kits for existing teams.` : "";
+  squadsNote.textContent = squads.newTeams.length
+    ? `Compared with ${previous.date}: ${describeTeams(squads.newTeams)}.${kits} ` +
+      "Update the game first, or they may have no name, crest or kits."
+    : `Compared with ${previous.date}: no new teams.${kits}`;
 }
 
 gameSelect.addEventListener("change", () => {
@@ -56,6 +86,7 @@ gameSelect.addEventListener("change", () => {
 });
 
 squadsSelect.addEventListener("change", () => {
+  showNote();
   if (currentFile) void run(currentFile);
 });
 
@@ -231,7 +262,14 @@ async function run(file: File): Promise<void> {
     // 6. Done — prepare the download
     patchedBlob = new Blob([result.data], { type: "application/octet-stream" });
     setDownloadReady(true);
-    setStatus("success", "Done! Your updated DATA file is ready to download.");
+    const added = newTeams(userData.subarray(t3dbPos), dbContent);
+    if (added.length) {
+      setStatus("warning",
+        `Ready to download, but these squads add ${describeTeams(added)} to your save. ` +
+        "If your game is not up to date, they may have no name, crest or kits.");
+    } else {
+      setStatus("success", "Done! Your updated DATA file is ready to download. No new teams compared with your save.");
+    }
 
   } catch (err) {
     if (thisRun !== lastRun) return;

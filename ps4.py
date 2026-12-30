@@ -172,7 +172,14 @@ def install(ps4, path, new, original):
         raise
 
 
-def update(ps4, save, choose_squads):
+def confirm_teams(teams):
+    """Ask before installing squads with teams the save does not have."""
+    print(f"\nThese squads add {m.describe_teams(teams)}.")
+    print("If the game is not up to date, they may have no name, crest or kits.")
+    return input("Install them anyway? [y/N]: ").strip().lower() == "y"
+
+
+def update(ps4, save, choose_squads, confirm=confirm_teams):
     """Back up a save, patch it with the squads returned by choose_squads(), install it."""
     title = save["game"]["titleId"]
     path  = f"{save['folder']}/sdimg_{save['name']}"
@@ -199,9 +206,14 @@ def update(ps4, save, choose_squads):
         print("  Decrypting the save...")
         data_path = os.path.join(backup, "DATA")
         with open(data_path, "wb") as f:
-            f.write(dump(ps4, image, key, "out"))
+            data = dump(ps4, image, key, "out")
+            f.write(data)
         patched = m.patch_squads(choose_squads(), data_path)
         if patched is None:
+            return False
+        db       = data.find(m.T3DB, 1000)
+        teams, _ = m.new_content(data[db:], patched[db:])
+        if teams and not confirm(teams):
             return False
         print("  Encrypting and checking the new save...")
         new = rebuild(ps4, image, key, patched)

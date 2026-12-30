@@ -35,20 +35,37 @@ def current_patch(title_id):
     return {"version": f"{int(major)}.{minor}", "date": date}
 
 
+def fetch_db(game, loc):
+    """Download a squad file and return its decompressed DB."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "squads.bin")
+        m.download(path, game["contentUrl"] + loc)
+        return m.unpack(path)[0]
+
+
+def compare_squads(game):
+    """Record what each release adds to the previous one, where still unknown."""
+    dbs = {}
+    for new, old in zip(game["squads"], game["squads"][1:]):
+        if new.get("previous") == old["number"]:
+            continue
+        for s in (new, old):
+            if s["loc"] not in dbs:
+                dbs[s["loc"]] = fetch_db(game, s["loc"])
+        new["newTeams"], new["newKits"] = m.new_content(dbs[old["loc"]], dbs[new["loc"]])
+        new["previous"] = old["number"]
+
+
 def add_squad(game, loc):
     """Add a squad file to the game's list. Returns False if already known."""
     if any(s["loc"] == loc for s in game["squads"]):
         return False
     date, number = re.search(r"/squads_(\d{8})_(\d+)_", loc).groups()
-    with tempfile.TemporaryDirectory() as tmp:
-        path = os.path.join(tmp, "squads.bin")
-        m.download(path, game["contentUrl"] + loc)
-        db, _ = m.unpack(path)
     game["squads"].append({
         "date":   f"{date[:4]}-{date[4:6]}-{date[6:]}",
         "number": int(number),
         "loc":    loc,
-        "schema": m.db_schema(db),
+        "schema": m.db_schema(fetch_db(game, loc)),
     })
     game["squads"].sort(key=lambda s: s["number"], reverse=True)
     return True
@@ -61,12 +78,14 @@ def main():
 
     if len(sys.argv) == 3:
         add_squad(games[sys.argv[1]], sys.argv[2])
+        compare_squads(games[sys.argv[1]])
     else:
         for game in games.values():
             # One source being down must not stop the others from being recorded
             try:
                 if add_squad(game, m.latest_squad_loc(game)):
                     print(f"{game['name']}: new squads {game['squads'][0]['date']}")
+                compare_squads(game)
             except Exception as e:
                 failed = True
                 print(f"{game['name']}: squads check failed: {e!r}")
@@ -80,7 +99,7 @@ def main():
                 print(f"{game['name']}: patch check failed: {e!r}")
 
     with open(m.SQUADS_JSON, "w", encoding="utf-8", newline="\n") as f:
-        json.dump(games, f, indent=2)
+        json.dump(games, f, indent=2, ensure_ascii=False)
         f.write("\n")
     return failed
 
